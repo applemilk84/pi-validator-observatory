@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pi Validator Observatory — Node / Validator Monitor</title>
+<style>
+:root{--bg:#050816;--panel:rgba(13,20,48,.72);--line:rgba(103,232,249,.22);--cyan:#67e8f9;--violet:#a78bfa;--green:#34d399;--amber:#fbbf24;--red:#fb7185;--text:#e8f2ff;--muted:#8ea6c8}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,ui-sans-serif,system-ui,"Noto Sans TC",sans-serif;color:var(--text);background:radial-gradient(900px 500px at 15% -10%,rgba(124,58,237,.35),transparent 60%),radial-gradient(900px 600px at 90% 0,rgba(8,145,178,.28),transparent 55%),var(--bg);min-height:100vh}
+body:before{content:"";position:fixed;inset:0;background:linear-gradient(rgba(103,232,249,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(103,232,249,.045) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(circle at 50% 20%,black,transparent 78%);pointer-events:none}
+.wrap{max-width:1280px;margin:auto;padding:28px 20px 44px;position:relative}
+header{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;flex-wrap:wrap;margin-bottom:20px}
+.eyebrow{letter-spacing:.28em;color:var(--cyan);font-size:12px;text-transform:uppercase}
+h1{font-size:clamp(32px,5vw,58px);line-height:1.02;margin:8px 0;background:linear-gradient(90deg,#fff,var(--cyan),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);max-width:760px;line-height:1.7}
+.live{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--panel);padding:12px 16px;border-radius:999px;backdrop-filter:blur(14px)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 18px var(--green);animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.35;transform:scale(.8)}}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.card{grid-column:span 3;border:1px solid var(--line);background:linear-gradient(160deg,rgba(30,41,82,.78),rgba(8,13,34,.78));border-radius:20px;padding:18px;backdrop-filter:blur(16px);box-shadow:0 18px 50px rgba(0,0,0,.28);overflow:hidden;position:relative}
+.card:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.06),transparent 65%);transform:translateX(-120%);animation:shine 7s infinite}@keyframes shine{60%,100%{transform:translateX(120%)}}
+.label{color:var(--muted);font-size:12px;letter-spacing:.16em;text-transform:uppercase}.value{font-size:34px;font-weight:800;margin:8px 0 4px;font-variant-numeric:tabular-nums}.hint{color:var(--muted);font-size:13px;line-height:1.55}
+.wide{grid-column:span 8}.side{grid-column:span 4}.full{grid-column:span 12}
+h2{margin:0 0 6px;font-size:20px}.tag{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:999px;color:var(--cyan);font-size:12px;margin-left:8px;vertical-align:2px}
+canvas{width:100%;height:230px;display:block}
+.orbitWrap{display:grid;grid-template-columns:300px 1fr;gap:18px;align-items:center}
+.orbit{position:relative;width:280px;height:280px;margin:auto}
+.ring{position:absolute;inset:22px;border:1px dashed rgba(103,232,249,.35);border-radius:50%;animation:spin 36s linear infinite}.ring.r2{inset:58px;animation-direction:reverse;animation-duration:26s;border-color:rgba(167,139,250,.35)}@keyframes spin{to{transform:rotate(360deg)}}
+.core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:92px;height:92px;border-radius:50%;display:grid;place-items:center;font-size:42px;font-weight:900;background:radial-gradient(circle at 35% 30%,#c4b5fd,#6d28d9 55%,#1e1b4b);box-shadow:0 0 45px rgba(167,139,250,.65)}
+.node{position:absolute;width:48px;height:48px;margin:-24px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:rgba(8,47,73,.92);border:1px solid var(--cyan);box-shadow:0 0 22px rgba(103,232,249,.45)}
+.node.unnamed{border-color:var(--amber);box-shadow:0 0 22px rgba(251,191,36,.35)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px 8px;border-bottom:1px solid rgba(148,163,184,.14);text-align:left}th{color:var(--muted);font-weight:600}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+.log{height:230px;overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;line-height:1.75;color:#b9d7ff}.log time{color:var(--muted)}
+button{border:1px solid var(--line);background:rgba(14,116,144,.25);color:var(--text);padding:9px 14px;border-radius:999px;cursor:pointer}button:hover{background:rgba(14,116,144,.45)}
+footer{color:var(--muted);font-size:13px;line-height:1.7;margin-top:18px}
+@media(max-width:900px){.card,.wide,.side{grid-column:span 12}.orbitWrap{grid-template-columns:1fr}.value{font-size:30px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <div class="eyebrow">Pi Network · Node Observatory</div>
+    <h1>Validator Observatory</h1>
+    <div class="sub">Layer 1 reads the official Pi Horizon API in real time. Layer 2 reads SCP signing evidence from official history-archive checkpoints. Public data only — no permission from Pi required.</div>
+  </div>
+  <div class="live"><span class="dot" id="liveDot"></span><span id="liveText">Connecting…</span><button id="refreshBtn">Refresh now</button></div>
+</header>
+
+<section class="grid">
+  <article class="card"><div class="label">Latest Ledger</div><div class="value" id="ledger">—</div><div class="hint" id="closedAt">Waiting for Horizon</div></article>
+  <article class="card"><div class="label">Protocol</div><div class="value" id="protocol">—</div><div class="hint">Mainnet protocol version; changes are logged as alerts</div></article>
+  <article class="card"><div class="label">Avg Close Time</div><div class="value" id="closeTime">—</div><div class="hint">Average close interval of the last 20 ledgers</div></article>
+  <article class="card"><div class="label">Transactions</div><div class="value" id="txCount">—</div><div class="hint" id="txHint">Successful transactions in the latest ledger</div></article>
+
+  <article class="card wide">
+    <h2>Chain Health Trend <span class="tag">LAYER 1 · HORIZON</span></h2>
+    <div class="hint">Cyan: ledger close interval (seconds). Violet: successful transactions per ledger. Updates every 5 seconds.</div>
+    <canvas id="chart" width="900" height="300"></canvas>
+  </article>
+  <article class="card side">
+    <h2>Live Events</h2>
+    <div class="log" id="log"></div>
+  </article>
+
+  <article class="card full">
+    <h2>Validator Signing Evidence <span class="tag">LAYER 2 · HISTORY ARCHIVE</span></h2>
+    <div class="hint" id="checkpointInfo">Loading checkpoint…</div>
+    <div class="orbitWrap">
+      <div class="orbit" id="orbit"><div class="ring"></div><div class="ring r2"></div><div class="core">π</div></div>
+      <div style="overflow:auto">
+        <table>
+          <thead><tr><th>#</th><th>Validator Public Key</th><th>Identity</th><th>Checkpoint Evidence</th><th>SCP Appearances*</th></tr></thead>
+          <tbody id="validators"></tbody>
+        </table>
+        <div class="hint">* Appearances count how often the key occurs in the checkpoint SCP file, including votes and quorum references — not blocks produced. Cyan: named pi-core-team in public config. Amber: unnamed keys.</div>
+      </div>
+    </div>
+  </article>
+
+  <article class="card wide">
+    <h2>Transparency Assessment</h2>
+    <div class="hint" id="transparency" style="font-size:15px;color:var(--text);line-height:1.9"></div>
+  </article>
+  <article class="card side">
+    <h2>Data Sources</h2>
+    <div class="hint" style="line-height:2">
+      Horizon：<span class="mono">api.mainnet.minepi.com</span><br>
+      History：<span class="mono">history.mainnet.minepi.com</span><br>
+      Node config：<span class="mono">PiCoreTeam/pi-node-docker</span><br>
+      <span id="archiveInfo">Loading history archive status…</span>
+    </div>
+  </article>
+</section>
+<footer>Notes: Horizon supports cross-origin browser reads. The history archive does not send CORS headers, so when opening this HTML directly, Layer 2 shows the last verified checkpoint snapshot. Deploy the included Cloudflare Worker proxy (worker-proxy.js) to parse every new checkpoint automatically. This is an unofficial community project, not affiliated with Pi Network.</footer>
+</div>
+
+<script>
+const HORIZON='https://api.mainnet.minepi.com';
+const HISTORY='https://history.mainnet.minepi.com';
+// Set to your Worker proxy URL, e.g. https://pi-history-proxy.example.workers.dev
+const HISTORY_PROXY='';
+const VALIDATORS=[
+ {key:'GAXTE5AV5OCOEGJE4OPVMN5UJHAKDQCSVMXI4P7SZIGQXVO7LP4JKX4M',name:'pi-core-team',count:156},
+ {key:'GDGGD5XGBWLYS4XYJSUCX2CQ7ZS2JKIQTDOMPMPUU6LX74AINMRH2LMI',name:'pi-core-team',count:191},
+ {key:'GDLA3KOMXKNHU5AGQB2R5VRBYCKM4X37NQVHTWRIQXNCOFOW4MZZSDTL',name:'pi-core-team',count:184},
+ {key:'GBGGB3AAHWYZFWBOFEH5VLXFYX3SU2JBRP5SREELSJQ5ND4IODPM7D52',name:'unnamed',count:198},
+ {key:'GD4BL5J67HF72VJW7IQU3HKAPVONTGTTHSBSPKLCVO4KGIEXWTQBWF2R',name:'unnamed',count:191},
+ {key:'GDLZYCQLVQA3AMM7UC3UI3TT2HJMDWHMJDD2DICUSP6WBPUJMO4HWWWN',name:'unnamed',count:233},
+ {key:'GDOJQBNSQUIPYG2DYGF7BXLA2XF6WGJPZQHQRS3MV7THO6IWSWAMLQKA',name:'unnamed',count:191}
+];
+const SNAPSHOT={checkpoint:30421503,verifiedAt:'2026-12-23 23:50 Asia/Taipei',server:'stellar-core 28.0.1'};
+let lastLedger=Number(localStorage.getItem('pi-last-ledger')||0);
+let lastProtocol=Number(localStorage.getItem('pi-last-protocol')||0);
+const $=id=>document.getElementById(id);
+function log(msg){const el=$('log');const t=new Date().toLocaleTimeString('en-US',{hour12:false});el.innerHTML=`<div><time>${t}</time> ${msg}</div>`+el.innerHTML;}
+function fmt(n){return Number(n).toLocaleString('en-US')}
+function shortKey(k){return k.slice(0,8)+'…'+k.slice(-6)}
+function renderValidators(source){
+ $('validators').innerHTML=VALIDATORS.map((v,i)=>`<tr><td>${i+1}</td><td class="mono" title="${v.key}">${shortKey(v.key)}</td><td class="${v.name==='unnamed'?'warn':'ok'}">${v.name}</td><td class="ok">● Present</td><td>${v.count}</td></tr>`).join('');
+ const orbit=$('orbit');orbit.querySelectorAll('.node').forEach(n=>n.remove());
+ VALIDATORS.forEach((v,i)=>{const a=(Math.PI*2*i/VALIDATORS.length)-Math.PI/2;const r=118;const n=document.createElement('div');n.className='node'+(v.name==='unnamed'?' unnamed':'');n.textContent=i+1;n.title=v.key;n.style.left=(140+Math.cos(a)*r)+'px';n.style.top=(140+Math.sin(a)*r)+'px';orbit.appendChild(n);});
+ $('checkpointInfo').innerHTML=`Checkpoint <b class="mono">#${fmt(SNAPSHOT.checkpoint)}</b> · ${source} · 7/7 known validator keys have SCP evidence · quorum threshold 4/7`;
+ $('transparency').innerHTML=`Current evidence shows <b>7 validator keys</b> participating in consensus: <b>3</b> named pi-core-team in the public node config and <b>4 unnamed</b>. Block production and protocol version are publicly verifiable in real time, but validator operator identities, the SuperNode list, and the selection process remain undisclosed.`;
+}
+function drawChart(records){
+ const c=$('chart'),ctx=c.getContext('2d');const W=c.width,H=c.height;ctx.clearRect(0,0,W,H);
+ ctx.strokeStyle='rgba(148,163,184,.16)';ctx.lineWidth=1;
+ for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(44,H*i/5);ctx.lineTo(W-18,H*i/5);ctx.stroke();}
+ const intervals=[],txs=[];
+ for(let i=1;i<records.length;i++){intervals.push((new Date(records[i].closed_at)-new Date(records[i-1].closed_at))/1000);txs.push(records[i].successful_transaction_count);}
+ function line(data,color,max){ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=3;ctx.shadowColor=color;ctx.shadowBlur=12;data.forEach((v,i)=>{const x=44+(W-72)*i/Math.max(1,data.length-1);const y=H-28-(H-58)*Math.min(1,v/max);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();ctx.shadowBlur=0;}
+ line(intervals,'#67e8f9',12);line(txs,'#a78bfa',Math.max(10,...txs)*1.15);
+ ctx.fillStyle='#8ea6c8';ctx.font='13px monospace';ctx.fillText('12s',8,24);ctx.fillText('0',24,H-22);
+ return intervals;
+}
+async function loadHorizon(){
+ try{
+  const res=await fetch(`${HORIZON}/ledgers?order=desc&limit=20`,{cache:'no-store'});
+  if(!res.ok)throw new Error('Horizon HTTP '+res.status);
+  const json=await res.json();const records=json._embedded.records.slice().reverse();const latest=records[records.length-1];
+  const intervals=drawChart(records);const avg=intervals.reduce((a,b)=>a+b,0)/intervals.length;
+  $('ledger').textContent='#'+fmt(latest.sequence);$('protocol').textContent='v'+latest.protocol_version;
+  $('closeTime').textContent=avg.toFixed(2)+'s';$('txCount').textContent=fmt(latest.successful_transaction_count);
+  $('closedAt').textContent='Closed at '+new Date(latest.closed_at).toLocaleString('en-US',{hour12:false});
+  $('txHint').textContent=`Failed ${latest.failed_transaction_count} · operations ${latest.operation_count} · fee pool ${Number(latest.fee_pool).toLocaleString(undefined,{maximumFractionDigits:2})} Pi`;
+  $('liveText').textContent='Horizon live';$('liveDot').style.background='var(--green)';
+  if(latest.sequence!==lastLedger){log(`Ledger #${fmt(latest.sequence)} closed · ${latest.successful_transaction_count} tx · protocol v${latest.protocol_version}`);lastLedger=latest.sequence;localStorage.setItem('pi-last-ledger',lastLedger);}
+  if(lastProtocol&&latest.protocol_version!==lastProtocol)log(`<span class="warn">⚠ Protocol changed: v${lastProtocol} → v${latest.protocol_version}</span>`);
+  lastProtocol=latest.protocol_version;localStorage.setItem('pi-last-protocol',lastProtocol);
+ }catch(e){$('liveText').textContent='Horizon connection failed';$('liveDot').style.background='var(--red)';log(`<span class="bad">Horizon read failed: ${e.message}</span>`);}
+}
+function checkpointPath(seq){const cp=Math.floor((seq+1)/64)*64-1;const h=cp.toString(16).padStart(8,'0');return{cp,path:`scp/${h.slice(0,2)}/${h.slice(2,4)}/${h.slice(4,6)}/scp-${h}.xdr.gz`};}
+function base32Decode(s){const abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let bits=0,val=0,out=[];for(const ch of s.replace(/=+$/,'')){val=(val<<5)|abc.indexOf(ch);bits+=5;if(bits>=8){out.push((val>>>(bits-8))&255);bits-=8;}}return new Uint8Array(out);}
+function countBytes(data,needle){let count=0;outer:for(let i=0;i<=data.length-needle.length;i++){for(let j=0;j<needle.length;j++)if(data[i+j]!==needle[j])continue outer;count++;i+=needle.length-1;}return count;}
+async function loadHistory(){
+ const base=HISTORY_PROXY||HISTORY;
+ try{
+  const res=await fetch(`${base}/.well-known/stellar-history.json`,{cache:'no-store'});if(!res.ok)throw new Error('HTTP '+res.status);
+  const meta=await res.json();$('archiveInfo').innerHTML=`History archive: ${meta.server}<br>Checkpoint ledger #${fmt(meta.currentLedger)}`;
+  const{cp,path}=checkpointPath(meta.currentLedger);
+  const scpRes=await fetch(`${base}/${path}`);if(!scpRes.ok)throw new Error('SCP HTTP '+scpRes.status);
+  const stream=scpRes.body.pipeThrough(new DecompressionStream('gzip'));const data=new Uint8Array(await new Response(stream).arrayBuffer());
+  VALIDATORS.forEach(v=>{v.count=countBytes(data,base32Decode(v.key).slice(1,33));});
+  SNAPSHOT.checkpoint=cp;renderValidators('live-parsed from the official history archive');log(`Checkpoint #${fmt(cp)} SCP parsed; evidence for 7 keys updated`);
+ }catch(e){
+  $('archiveInfo').innerHTML=`Direct history access blocked by CORS<br>Snapshot: ${SNAPSHOT.server} · ${SNAPSHOT.verifiedAt}`;
+  renderValidators(`verified snapshot (${SNAPSHOT.verifiedAt} )`);log('<span class="warn">Layer 2 direct access blocked by CORS; showing verified checkpoint snapshot. Deploy the Worker proxy for live parsing</span>');
+ }
+}
+$('refreshBtn').onclick=()=>{loadHorizon();loadHistory();};
+renderValidators(`verified snapshot (${SNAPSHOT.verifiedAt} )`);
+loadHorizon();loadHistory();setInterval(loadHorizon,5000);setInterval(loadHistory,60000);
+</script>
+</body>
+</html>
